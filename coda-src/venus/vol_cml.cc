@@ -36,6 +36,7 @@ extern "C" {
 #include <sys/types.h>
 #include <stdarg.h>
 #include <struct.h>
+#include <time.h>
 
 #include <unistd.h>
 #include <stdlib.h>
@@ -2983,7 +2984,7 @@ int cmlent::WriteReintegrationHandle(unsigned long *reint_time)
     RPC2_Unsigned length = u.u_store.Length - u.u_store.Offset;
 
     if (!vol->IsSync())
-        length = ReintAmount(reint_time);
+        length = ReintAmount(*reint_time);
 
     /* stop reintegration loop if we ran out of available reintegration time */
     if (length == 0 && u.u_store.Offset != u.u_store.Length)
@@ -3039,11 +3040,30 @@ int cmlent::WriteReintegrationHandle(unsigned long *reint_time)
                    u.u_store.Length);
 
         /* Make the RPC call. */
+        struct timespec fragment_start, fragment_end;
+        clock_gettime(CLOCK_MONOTONIC, &fragment_start);
         UNI_START_MESSAGE(ViceSendReintFragment_OP);
         code = (int)ViceSendReintFragment(c->connid, vol->vid,
                                           &u.u_store.RHandle, length, &sed);
         UNI_END_MESSAGE(ViceSendReintFragment_OP);
         MarinerLog("store::sendreintfragment done\n");
+
+        clock_gettime(CLOCK_MONOTONIC, &fragment_end);
+
+        /*
+         * Deduct the time this fragment actually took rather than the time
+         * predicted from a bandwidth estimate. With TCPFTP the bandwidth
+         * estimate can be far below the real transfer rate as it only sees
+         * small RPC2 packets. Using this bandwidth estimate results in the
+         * reintegration attempt ending after sending a single small fragment.
+         */
+        unsigned long spent_ms =
+            (fragment_end.tv_sec - fragment_start.tv_sec) * 1000 +
+            (fragment_end.tv_nsec - fragment_start.tv_nsec) / 1000000;
+        if (spent_ms >= *reint_time)
+            *reint_time = 0;
+        else
+            *reint_time -= spent_ms;
 
         code = vol->Collate(c, code);
         UNI_RECORD_STATS(ViceSendReintFragment_OP);
@@ -3067,8 +3087,8 @@ Exit:
 
     PutConn(&c);
     LOG(0,
-        ("cmlent::WriteReintegrateHandle: (%s), %d bytes, returns %s, new offset %d\n",
-         vol->name, length, VenusRetStr(code), u.u_store.Offset));
+        ("cmlent::WriteReintegrateHandle: (%s), %d bytes, returns %s, new offset %d, %lu msec left\n",
+         vol->name, length, VenusRetStr(code), u.u_store.Offset, *reint_time));
     return (code);
 }
 
@@ -3947,7 +3967,11 @@ unsigned long cmlent::ReintTime(unsigned long bw)
     return ((unsigned long)time);
 }
 
-unsigned long cmlent::ReintAmount(unsigned long *reint_time)
+/*
+ * Returns how many bytes of this store fit in the remaining reintegration time
+ * budget at the current bandwidth estimate. This only sizes the next fragment.
+ */
+unsigned long cmlent::ReintAmount(unsigned long reint_time)
 {
     reintvol *vol = strbase(reintvol, log, CML);
     unsigned long amount, offset;
@@ -3962,15 +3986,13 @@ unsigned long cmlent::ReintAmount(unsigned long *reint_time)
     vol->GetBandwidth(&bw);
     bw /= 8; /* scaled to reduce overflows */
 
-    //amount = (*reint_time / 1000) * bw;
-    amount = (bw > 0) ? (*reint_time / 125) * bw : u.u_store.Length;
+    //amount = (reint_time / 1000) * bw;
+    amount = (bw > 0) ? (reint_time / 125) * bw : u.u_store.Length;
 
     offset = u.u_store.Offset;
     if (offset + amount > u.u_store.Length)
         amount = u.u_store.Length - offset;
 
-    //*reint_time -= (amount / bw) * 1000;
-    *reint_time -= (bw > 0) ? (amount * 125) / bw : 0;
     return amount;
 }
 

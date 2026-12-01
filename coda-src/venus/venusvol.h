@@ -400,7 +400,7 @@ public:
     int cancelstore() EXCLUDES_TRANSACTION;
     int Aged();
     unsigned long ReintTime(unsigned long bw);
-    unsigned long ReintAmount(unsigned long *reint_time);
+    unsigned long ReintAmount(unsigned long reint_time);
 
     int Freeze() REQUIRES_TRANSACTION;
     int IsReintegrating();
