@@ -1,9 +1,9 @@
 /* BLURB gpl
 
 			Coda File System
-			    Release 5
+			    Release 8
 
-	    Copyright (c) 1987-2016 Carnegie Mellon University
+	    Copyright (c) 1987-2026 Carnegie Mellon University
 		    Additional copyrights listed below
 
 This  code  is  distributed "AS IS" without warranty of any kind under
@@ -41,6 +41,7 @@ Pittsburgh, PA.
 #include <assert.h>
 
 #include <lwp/lwp.h>
+#include <lwp/timedelta.h>
 
 char semaphore;
 
@@ -52,10 +53,10 @@ static void OtherProcess(void *dummy)
 
 int main(int argc, char **argv)
 {
-    struct timeval t1, t2;
+    struct timeval elapsed;
     struct timeval sleeptime;
     PROCESS pid, otherpid;
-    long i, count, x;
+    long i, count, usec;
     int j;
     const void *waitarray[2];
     static char c[] = "OtherProcess";
@@ -67,10 +68,8 @@ int main(int argc, char **argv)
 
     count = atoi(argv[1]);
 
-    cont_sw_threshold.tv_sec    = 0;
-    cont_sw_threshold.tv_usec   = 10000;
-    last_context_switch.tv_sec  = 0;
-    last_context_switch.tv_usec = 0;
+    cont_sw_threshold.tv_sec  = 0;
+    cont_sw_threshold.tv_usec = 10000;
 
     assert(LWP_Init(LWP_VERSION, 0, &pid) == LWP_SUCCESS);
     assert(LWP_CreateProcess(OtherProcess, 4096, 0, 0, c, &otherpid) ==
@@ -78,7 +77,8 @@ int main(int argc, char **argv)
     assert(IOMGR_Initialize() == LWP_SUCCESS);
     waitarray[0] = &semaphore;
     waitarray[1] = 0;
-    gettimeofday(&t1, NULL);
+
+    FT_Interval_Start(&elapsed);
     for (i = 0; i < count; i++) {
         for (j = 0; j < 100000; j++)
             ;
@@ -87,13 +87,12 @@ int main(int argc, char **argv)
         IOMGR_Select(0, NULL, NULL, NULL, &sleeptime);
         LWP_MwaitProcess(1, waitarray);
     }
-    gettimeofday(&t2, NULL);
+    usec = FT_Interval_End(&elapsed);
 
     if (count) {
-        x = (t2.tv_sec - t1.tv_sec) * 1000000 + (t2.tv_usec - t1.tv_usec);
         printf(
             "%ld milliseconds for %ld MWaits (%f usec per Mwait and Signal)\n",
-            x / 1000, count, (float)(x / count));
+            usec / 1000, count, (float)(usec / count));
     }
 
     LWP_TerminateProcessSupport();

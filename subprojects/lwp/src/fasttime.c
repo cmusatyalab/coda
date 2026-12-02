@@ -1,9 +1,9 @@
 /* BLURB lgpl
 
                            Coda File System
-                              Release 5
+                              Release 8
 
-          Copyright (c) 1987-1999 Carnegie Mellon University
+          Copyright (c) 1987-2026 Carnegie Mellon University
                   Additional copyrights listed below
 
 This  code  is  distributed "AS IS" without warranty of any kind under
@@ -37,6 +37,14 @@ Pittsburgh, PA.
 
 */
 
+#ifdef HAVE_CONFIG_H
+#include <config.h>
+#endif
+
+#ifndef _DEFAULT_SOURCE
+#define _DEFAULT_SOURCE
+#endif
+
 #include <stdio.h>
 #include <sys/types.h>
 #include <sys/time.h>
@@ -44,8 +52,10 @@ Pittsburgh, PA.
 #include <sys/mman.h>
 #include <unistd.h>
 #include <stdlib.h>
+#include <time.h>
 
 #include <lwp/lwp.h>
+#include <lwp/timedelta.h>
 
 static enum InitState { notTried, tried, done } initState = notTried;
 /* last time returned by RT_FastTime.  Used to implement FT_ApproxTime */
@@ -111,4 +121,33 @@ unsigned int FT_ApproxTime()
         FT_GetTimeOfDay(&FT_LastTime, 0);
     }
     return FT_LastTime.tv_sec;
+}
+
+void FT_Interval_Start(struct timeval *tv)
+{
+#if defined(HAVE_CLOCK_GETTIME) && defined(HAVE_CLOCK_MONOTONIC)
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) == 0) {
+        tv->tv_sec  = ts.tv_sec;
+        tv->tv_usec = ts.tv_nsec / 1000;
+        return;
+    }
+#endif
+    gettimeofday(tv, NULL);
+}
+
+int64_t FT_Interval_End(struct timeval *tv)
+{
+    struct timeval end;
+
+    FT_Interval_Start(&end);
+
+    if (end.tv_usec < tv->tv_usec) {
+        end.tv_usec += 1000000;
+        end.tv_sec--;
+    }
+    tv->tv_sec  = end.tv_sec - tv->tv_sec;
+    tv->tv_usec = end.tv_usec - tv->tv_usec;
+
+    return (int64_t)tv->tv_sec * 1000000 + tv->tv_usec;
 }

@@ -1,9 +1,9 @@
 /* BLURB lgpl
 
 			    Coda File System
-				Release 5
+				Release 8
 
-	    Copyright (c) 1987-2008 Carnegie Mellon University
+	    Copyright (c) 1987-2026 Carnegie Mellon University
 		    Additional copyrights listed below
 
 This  code  is  distributed "AS IS" without warranty of any kind under
@@ -99,8 +99,7 @@ extern int lwp_overflowAction;
 /* Tells if stack size counting is enabled. */
 extern int lwp_stackUseEnabled;
 
-/* variables used for checking work time of an lwp */
-extern struct timeval last_context_switch; /* how long a lwp was running */
+/* thresholds used for checking work time of an lwp */
 extern struct timeval cont_sw_threshold; /* how long a lwp is allowed to run */
 
 extern struct timeval run_wait_threshold;

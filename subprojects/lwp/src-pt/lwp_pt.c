@@ -3,7 +3,7 @@
                            Coda File System
                               Release 8
 
-            Copyright (c) 2021 Carnegie Mellon University
+          Copyright (c) 2021-2026 Carnegie Mellon University
                   Additional copyrights listed below
 
 This  code  is  distributed "AS IS" without warranty of any kind under
@@ -33,7 +33,6 @@ int lwp_debug; /* ON = show LWP debugging trace */
 int lwp_overflowAction; /* Action to take on stack overflow. */
 int lwp_stackUseEnabled; /* Tells if stack size counting is enabled. */
 /* variables used for checking work time of an lwp */
-struct timeval last_context_switch; /* how long a lwp was running */
 struct timeval cont_sw_threshold; /* how long a lwp is allowed to run */
 struct timeval run_wait_threshold;
 /* END - NOT USED exported variables */

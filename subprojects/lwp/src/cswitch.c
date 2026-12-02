@@ -1,9 +1,9 @@
 /* BLURB gpl
 
                            Coda File System
-                              Release 5
+                              Release 8
 
-          Copyright (c) 1987-2016 Carnegie Mellon University
+          Copyright (c) 1987-2026 Carnegie Mellon University
                   Additional copyrights listed below
 
 This  code  is  distributed "AS IS" without warranty of any kind under
@@ -22,6 +22,7 @@ listed in the file CREDITS.
 #include <signal.h>
 
 #include <lwp/lwp.h>
+#include <lwp/timedelta.h>
 
 static void OtherProcess(void *arg)
 {
@@ -39,23 +40,22 @@ static void OtherProcess(void *arg)
 
 int main(int argc, char **argv)
 {
-    struct timeval t1, t2;
+    struct timeval elapsed;
     PROCESS pid, otherpid;
-    long i, count, x;
+    long i, count, usec;
     static char c[] = "OtherProcess";
 
     count = argc > 1 ? atoi(argv[1]) : 10000;
 
-    cont_sw_threshold.tv_sec    = 0;
-    cont_sw_threshold.tv_usec   = 10000;
-    last_context_switch.tv_sec  = 0;
-    last_context_switch.tv_usec = 0;
+    cont_sw_threshold.tv_sec  = 0;
+    cont_sw_threshold.tv_usec = 10000;
 
     assert(LWP_Init(LWP_VERSION, 0, &pid) == LWP_SUCCESS);
     assert(LWP_CreateProcess(OtherProcess, 16384, 0, (char *)pid, c,
                              &otherpid) == LWP_SUCCESS);
     assert(IOMGR_Initialize() == LWP_SUCCESS);
-    gettimeofday(&t1, NULL);
+
+    FT_Interval_Start(&elapsed);
 
     for (i = 0; i < count; i++) {
 #if 0
@@ -66,12 +66,11 @@ int main(int argc, char **argv)
 #endif
     }
 
-    gettimeofday(&t2, NULL);
+    usec = FT_Interval_End(&elapsed);
 
     if (count) {
-        x = (t2.tv_sec - t1.tv_sec) * 1000000 + (t2.tv_usec - t1.tv_usec);
         printf("%ld milliseconds for %ld Yields (%f usec per Yield)\n",
-               x / 1000, count, (float)(x / count));
+               usec / 1000, count, (float)(usec / count));
     }
 
     LWP_TerminateProcessSupport();

@@ -14,7 +14,7 @@ liblwp_pt = library(
     lwp_pt_sources,
     version: lt_version,
     include_directories: [config_h_include, lwp_inc],
-    dependencies: [pthread_dep],
+    dependencies: [pthread_dep, rt_dep],
     c_args: '-D_REENTRANT',
     install: true,
 )
@@ -22,6 +22,7 @@ liblwp_pt = library(
 lwp_pt_dep = declare_dependency(
     include_directories: lwp_inc,
     compile_args: '-D_REENTRANT',
+    dependencies: [rt_dep],
     link_with: liblwp_pt,
 )
 

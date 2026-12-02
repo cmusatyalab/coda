@@ -2,7 +2,7 @@ project(
     'lwp',
     'c',
     'cpp',
-    version: '2.21',
+    version: '2.22',
     license: 'LGPL-2.0-only',
     default_options: [
         'warning_level=1',
@@ -19,9 +19,9 @@ project(
 # - if any interfaces were added, increment lt_age
 # - if any interfaces were removed or changed, set lt_age to 0
 #
-lt_revision = 4
-lt_current = 3
-lt_age = 1
+lt_revision = 0
+lt_current = 4
+lt_age = 2
 lt_version = '@0@.@1@.@2@'.format(lt_current - lt_age, lt_age, lt_revision)
 
 compiler = meson.get_compiler('c')
@@ -50,6 +50,25 @@ conf.set10(
 
 conf.set10('HAVE_SIGALTSTACK', compiler.has_function('sigaltstack'))
 conf.set10('HAVE_MMAP', compiler.has_function('mmap'))
+
+if compiler.has_header_symbol('time.h', 'CLOCK_MONOTONIC')
+    conf.set10('HAVE_CLOCK_MONOTONIC', true)
+endif
+
+rt_dep = []
+if compiler.has_function('clock_gettime', prefix: '#include <time.h>')
+    conf.set10('HAVE_CLOCK_GETTIME', true)
+else
+    rt_lib = compiler.find_library('rt', required: false)
+    if rt_lib.found() and compiler.has_function(
+        'clock_gettime',
+        prefix: '#include <time.h>',
+        dependencies: rt_lib,
+    )
+        conf.set10('HAVE_CLOCK_GETTIME', true)
+        rt_dep = rt_lib
+    endif
+endif
 
 configure_file(output: 'config.h', configuration: conf)
 add_project_arguments('-DHAVE_CONFIG_H', language: 'c')

@@ -22,12 +22,14 @@ lwp_lib = library(
     lwp_sources,
     version: lt_version,
     include_directories: [config_h_include, lwp_inc],
+    dependencies: [rt_dep],
     c_args: '-DLWPDEBUG',
     install: true,
 )
 
 lwp_dep = declare_dependency(
     include_directories: lwp_inc,
+    dependencies: [rt_dep],
     link_with: lwp_lib,
 )
 meson.override_dependency('lwp', lwp_dep)

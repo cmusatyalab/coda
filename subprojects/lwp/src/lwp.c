@@ -60,6 +60,7 @@ Pittsburgh, PA.
 #endif
 
 #include <lwp/lwp.h>
+#include <lwp/timedelta.h>
 #include "lwp.private.h"
 #include "lwp_ucontext.h"
 #include "lwp_stacktrace.h"
@@ -134,10 +135,9 @@ PROCESS lwp_cpptr;
 int lwp_nextindex; /* Next lwp index to assign */
 static struct lwp_ctl *lwp_init = NULL;
 int Cont_Sws;
-struct timeval
-    last_context_switch; /* used to find out how long a lwp was running */
+struct timeval last_context_switch; /* timestamp of last context switch */
 struct timeval cont_sw_threshold; /* how long a lwp is allowed to run */
-PROCESS cont_sw_id; /* id of thread setting the last_context_switch time */
+PROCESS cont_sw_id; /* id of thread whose context switch was last recorded */
 
 struct timeval run_wait_threshold;
 
@@ -359,18 +359,13 @@ static void CheckWorkTime(PROCESS currentThread, PROCESS nextThread)
     if (!cont_sw_threshold.tv_sec && !cont_sw_threshold.tv_usec)
         return;
 
-    if (last_context_switch.tv_sec && cont_sw_id == currentThread) {
-        gettimeofday(&current, NULL);
-        worktime.tv_sec  = current.tv_sec;
-        worktime.tv_usec = current.tv_usec;
-        if (worktime.tv_usec < last_context_switch.tv_usec) {
-            worktime.tv_usec += 1000000;
-            worktime.tv_sec -= 1;
-        }
-        worktime.tv_sec -= last_context_switch.tv_sec;
-        worktime.tv_usec -= last_context_switch.tv_usec;
+    if (timerisset(&last_context_switch) && cont_sw_id == currentThread) {
+        worktime.tv_sec  = last_context_switch.tv_sec;
+        worktime.tv_usec = last_context_switch.tv_usec;
+        FT_Interval_End(&worktime);
 
         if (timercmp(&worktime, &cont_sw_threshold, >)) {
+            gettimeofday(&current, NULL);
             struct tm *lt = localtime((const time_t *)&current.tv_sec);
             fprintf(
                 stderr,
@@ -379,10 +374,8 @@ static void CheckWorkTime(PROCESS currentThread, PROCESS nextThread)
                 currentThread, (int)worktime.tv_sec, (int)worktime.tv_usec);
             fflush(stderr);
         }
-        last_context_switch.tv_sec  = current.tv_sec;
-        last_context_switch.tv_usec = current.tv_usec;
-    } else
-        gettimeofday(&last_context_switch, NULL);
+    }
+    FT_Interval_Start(&last_context_switch);
     cont_sw_id = nextThread;
 }
 
@@ -397,17 +390,12 @@ static void CheckRunWaitTime(PROCESS thread)
     if (!timerisset(&thread->lastReady))
         return;
 
-    gettimeofday(&current, NULL);
-    waittime.tv_sec  = current.tv_sec;
-    waittime.tv_usec = current.tv_usec;
-    if (waittime.tv_usec < thread->lastReady.tv_usec) {
-        waittime.tv_usec += 1000000;
-        waittime.tv_sec -= 1;
-    }
-    waittime.tv_sec -= thread->lastReady.tv_sec;
-    waittime.tv_usec -= thread->lastReady.tv_usec;
+    waittime.tv_sec  = thread->lastReady.tv_sec;
+    waittime.tv_usec = thread->lastReady.tv_usec;
+    FT_Interval_End(&waittime);
 
     if (timercmp(&waittime, &run_wait_threshold, >)) {
+        gettimeofday(&current, NULL);
         struct tm *lt = localtime((const time_t *)&current.tv_sec);
         fprintf(
             stderr,
@@ -462,7 +450,7 @@ int LWP_QSignal(PROCESS pid)
     lwpdebug(0, "LWP_QSignal: Just inserted %s into runnable queue\n",
              pid->name);
     if (timerisset(&run_wait_threshold))
-        gettimeofday(&pid->lastReady, NULL);
+        FT_Interval_Start(&pid->lastReady);
     return LWP_SUCCESS;
 }
 
@@ -530,7 +518,7 @@ int LWP_CreateProcess(void (*ep)(void *), int stacksize, int priority,
     lwpinsert(temp, &runnable[priority]);
 
     if (timerisset(&run_wait_threshold))
-        gettimeofday(&temp->lastReady, NULL);
+        FT_Interval_Start(&temp->lastReady);
 
     LWP_DispatchProcess();
     *pid = temp;
@@ -697,7 +685,7 @@ static int InitializeProcessSupport(int priority, PROCESS *pid)
     lwp_cpptr = temp;
 
     if (timerisset(&run_wait_threshold))
-        gettimeofday(&temp->lastReady, NULL);
+        FT_Interval_Start(&temp->lastReady);
 
     LWP_DispatchProcess();
     LWPANCHOR.outersp = temp->topstack;
@@ -849,7 +837,7 @@ static int lwp_DispatchProcess(int dummy)
         runnable[lwp_cpptr->priority].head =
             runnable[lwp_cpptr->priority].head->next;
         if (timerisset(&run_wait_threshold))
-            gettimeofday(&lwp_cpptr->lastReady, NULL); /* back in queue */
+            FT_Interval_Start(&lwp_cpptr->lastReady); /* back in queue */
     }
 
     /* Find highest priority with runnable processes. */
@@ -964,7 +952,7 @@ static int Internal_Signal(const void *event)
                                            &runnable[temp->priority]);
 
                                    if (timerisset(&run_wait_threshold))
-                                       gettimeofday(&temp->lastReady, NULL);
+                                       FT_Interval_Start(&temp->lastReady);
                                    break;
                                }
                            }

@@ -396,6 +396,11 @@ The Fast Time Package
   taking place.  This is useful if you are using another package that
   uses Fast Time (such as RPC2).
 
+  The package also provides FT_Interval_Start and FT_Interval_End,
+  declared in <lwp/timedelta.h>, for measuring elapsed time intervals.
+  They use a monotonic clock when one is available and fall back to
+  gettimeofday otherwise.
+
 
 Some design considerations for LWP programming
 ==============================================

@@ -1,9 +1,9 @@
 /* BLURB lgpl
 
                            Coda File System
-                              Release 5
+                              Release 8
 
-          Copyright (c) 1987-2008 Carnegie Mellon University
+          Copyright (c) 1987-2026 Carnegie Mellon University
                   Additional copyrights listed below
 
 This  code  is  distributed "AS IS" without warranty of any kind under
@@ -89,6 +89,10 @@ struct lwp_pcb { /* process control block */
 };
 
 extern int lwp_nextindex; /* Next lwp index to assign */
+
+/* timestamp of the last context switch, used to measure how long an LWP has
+ * been running. May be based on CLOCK_MONOTONIC. */
+extern struct timeval last_context_switch;
 
 extern PROCESS lwp_cpptr; /* pointer to current process pcb */
 struct lwp_ctl { /* LWP control structure */

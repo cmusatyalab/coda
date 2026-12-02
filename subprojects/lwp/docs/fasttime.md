@@ -6,6 +6,9 @@ of the kernel that has the kernels time-of-day variable and examining it
 directly.  Currently, this package only works on Suns.  You may call the
 routines on other machines, but they will run more slowly.
 
+The time-of-day routines are declared in `<lwp/lwp.h>`.  The elapsed-time
+routines are declared in `<lwp/timedelta.h>`.
+
 The initialization routine for this package is fairly expensive since it does a
 lookup of a kernel symbol via `nlist()`.  If you have a program which runs for
 only a short time, you may wish to call `FT_Init` with the `notReally`
@@ -81,3 +84,62 @@ calls `gettimeofday`.  Otherwise, it looks at the mapped kernel pages.
 :   `-1`
 
     :   Something went wrong.
+
+### FT\_Interval\_Start
+
+``` c
+void FT_Interval_Start(
+    out struct timeval *tv
+);
+```
+
+Record the starting point of an elapsed-time measurement.  When a monotonic
+clock is available, `CLOCK_MONOTONIC` is used; otherwise the routine falls back
+to `gettimeofday`.  The value stored in `tv` is an opaque timestamp and should
+not be interpreted directly; pass it to `FT_Interval_End` when the operation
+completes.
+
+**Parameters**
+
+:   `tv`
+
+    :   Where to store the starting timestamp.
+
+### FT\_Interval\_End
+
+``` c
+int64_t FT_Interval_End(
+    in out struct timeval *tv
+);
+```
+
+Record the end of an elapsed-time measurement and replace the timestamp in
+`tv` with the elapsed interval.  The same interval is returned in microseconds.
+The value of `tv` must have been initialized by `FT_Interval_Start`.
+
+When `FT_Interval_Start` used a monotonic clock, the result is not affected by
+changes to the system time of day.
+
+**Parameters**
+
+:   `tv`
+
+    :   The starting timestamp from `FT_Interval_Start`; updated in place with
+        the elapsed interval.
+
+**Return Value**
+
+:   The elapsed time in microseconds.
+
+**Example**
+
+``` c
+#include <lwp/timedelta.h>
+
+struct timeval elapsed;
+int64_t usec;
+
+FT_Interval_Start(&elapsed);
+do_work();
+usec = FT_Interval_End(&elapsed);
+```
