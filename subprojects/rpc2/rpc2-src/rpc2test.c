@@ -58,6 +58,7 @@ int lwp_nextindex;
 #include <unistd.h>
 
 #include <lwp/lwp.h>
+#include <lwp/timedelta.h>
 #include <lwp/timer.h>
 #include <rpc2/rpc2.h>
 #include <rpc2/se.h>
@@ -435,7 +436,7 @@ static void ClientBody(void *arg)
     RPC2_Integer thisopcode;
     RPC2_PacketBuffer *request, *reply;
     long retcode, rpctime = 0;
-    struct timeval t1, t2;
+    struct timeval elapsed;
     char myprivatefile[256];
     char myhashmark;
     RPC2_BindParms bp;
@@ -443,14 +444,11 @@ static void ClientBody(void *arg)
 
 #define MakeTimedCall(whichse)                                                \
     if (VerboseFlag)                                                          \
-        gettimeofday(&t1, 0);                                                 \
+        FT_Interval_Start(&elapsed);                                          \
     retcode = RPC2_MakeRPC(ConnVector[thisconn].ConnHandle, request, whichse, \
                            &reply, NULL, 0);                                  \
     if (VerboseFlag)                                                          \
-        gettimeofday(&t2, 0);                                                 \
-    if (VerboseFlag)                                                          \
-        rpctime = ((t2.tv_sec - t1.tv_sec) * 1000) +                          \
-                  ((t2.tv_usec - t1.tv_usec) / 1000);
+        rpctime = FT_Interval_End(&elapsed) / 1000;
 
     memset(&sed, 0, sizeof(SE_Descriptor));
     sed.Tag = SMARTFTP;

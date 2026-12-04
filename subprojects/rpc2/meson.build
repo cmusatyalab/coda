@@ -27,7 +27,11 @@ lt_version = '@0@.@1@.@2@'.format(lt_current - lt_age, lt_age, lt_revision)
 conf = configuration_data()
 compiler = meson.get_compiler('c')
 
-lwp_dep = dependency('lwp', fallback: ['lwp', 'lwp_dep'])
+lwp_dep = dependency(
+    'lwp',
+    version: '>= 2.22',
+    fallback: ['lwp', 'lwp_dep'],
+)
 
 # for codatunnel. File fds are handed to the daemon via SCM_RIGHTS, which
 # needs uv_pipe_pending_type() to report UV_FILE for regular files; that

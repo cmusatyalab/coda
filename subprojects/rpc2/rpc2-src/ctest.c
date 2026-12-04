@@ -50,6 +50,7 @@ Pittsburgh, PA.
 #include <assert.h>
 
 #include <lwp/lwp.h>
+#include <lwp/timedelta.h>
 #include <lwp/timer.h>
 #include <rpc2/rpc2.h>
 #include <rpc2/se.h>
@@ -101,7 +102,7 @@ int fflag  = 0;
 int qflag  = 0;
 int bwflag = 0;
 char *bwfile;
-struct timeval start, middle;
+struct timeval start;
 FILE *BW_f;
 static int ctenabled       = 0; /* non-zero when -ct was given */
 static const char *certdir = NULL; /* -ct CERTDIR */
@@ -109,14 +110,9 @@ static const char *certdir = NULL; /* -ct CERTDIR */
 int bwi = 0;
 static void bwcb(void *userp, unsigned int offset)
 {
+    struct timeval middle = { start.tv_sec, start.tv_usec };
     bwi++;
-    gettimeofday(&middle, (struct timezone *)0);
-    if (start.tv_usec > middle.tv_usec) {
-        middle.tv_sec--;
-        middle.tv_usec += 1000000;
-    }
-    middle.tv_sec -= start.tv_usec;
-    middle.tv_usec -= start.tv_usec;
+    FT_Interval_End(&middle);
     fprintf(BW_f, "%ld.%06ld %d\n", middle.tv_sec, middle.tv_usec, offset);
 }
 
@@ -132,7 +128,7 @@ int main(int arg, char **argv)
     SFTP_Initializer sftpi;
 
     long rpctime;
-    struct timeval t1, t2;
+    struct timeval elapsed;
 
     SE_Descriptor sed;
 
@@ -247,6 +243,9 @@ int main(int arg, char **argv)
     DoBinding(&cid);
 
     while (1) {
+        elapsed.tv_sec  = 0;
+        elapsed.tv_usec = 0;
+
         if (!qflag)
             printf("RPC operation (%d for help)? ", HELP);
         (void)fscanf(ifd, "%ld", &opcode);
@@ -256,25 +255,22 @@ int main(int arg, char **argv)
         Buff1->Header.Opcode = opcode;
         switch ((int)opcode) {
         case HELP:
-            FT_GetTimeOfDay(&t1, NULL);
-
             PrintHelp();
-            FT_GetTimeOfDay(&t2, NULL);
             break;
 
         case REMOTESTATS:
         case BEGINREMOTEPROFILING:
         case ENDREMOTEPROFILING:
             ClearStats();
-            FT_GetTimeOfDay(&t1, NULL);
+            FT_Interval_Start(&elapsed);
             Buff1->Header.BodyLength = 0;
             tt = WhatHappened(RPC2_MakeRPC(cid, Buff1, (SE_Descriptor *)NULL,
                                            &Buff2, (struct timeval *)NULL,
                                            (long)0),
                               "MakeRPC");
+            FT_Interval_End(&elapsed);
             if (tt != RPC2_SUCCESS)
                 continue;
-            FT_GetTimeOfDay(&t2, NULL);
             break;
 
         case STATS:
@@ -303,12 +299,12 @@ int main(int arg, char **argv)
             memcpy(Buff1->Body, &tt, sizeof(long));
             Buff1->Header.BodyLength = sizeof(long);
             ClearStats();
-            FT_GetTimeOfDay(&t1, NULL);
+            FT_Interval_Start(&elapsed);
             tt = WhatHappened(RPC2_MakeRPC(cid, Buff1, (SE_Descriptor *)NULL,
                                            &Buff2, (struct timeval *)NULL,
                                            (long)0),
                               "MakeRPC");
-            FT_GetTimeOfDay(&t2, NULL);
+            FT_Interval_End(&elapsed);
             if (tt != RPC2_SUCCESS)
                 continue;
             break;
@@ -442,11 +438,11 @@ int main(int arg, char **argv)
             *(Buff1->Body + 3 * sizeof(uint32_t)) = s->hashmark;
 
             ClearStats();
-            FT_GetTimeOfDay(&t1, NULL);
+            FT_Interval_Start(&elapsed);
 #ifdef PROFILE
             ProfilingOn();
 #endif
-            gettimeofday(&start, (struct timezone *)0);
+            FT_Interval_Start(&start);
             tt = RPC2_MakeRPC(cid, Buff1, &sed, &Buff2, (struct timeval *)NULL,
                               (long)0);
             if (bwflag)
@@ -454,7 +450,7 @@ int main(int arg, char **argv)
 #ifdef PROFILE
             ProfilingOff();
 #endif
-            FT_GetTimeOfDay(&t2, NULL);
+            rpctime = FT_Interval_End(&elapsed) / 1000;
 
             if (tt != RPC2_SUCCESS) {
                 (void)WhatHappened(tt, "MakeRPC");
@@ -462,8 +458,6 @@ int main(int arg, char **argv)
             }
             tt = Buff2->Header.ReturnCode;
             if (tt == (long)RPC2_SUCCESS && sed.LocalStatus == SE_SUCCESS) {
-                rpctime = ((t2.tv_sec - t1.tv_sec) * 1000) +
-                          ((t2.tv_usec - t1.tv_usec) / 1000);
                 if (rpctime < 1)
                     rpctime = 1; /* elapsed < 1ms: avoid divide-by-zero */
                 printf(
@@ -487,13 +481,13 @@ int main(int arg, char **argv)
         case ONEPING:
             printf("1 ping:\n");
             ClearStats();
-            FT_GetTimeOfDay(&t1, NULL);
+            FT_Interval_Start(&elapsed);
             Buff1->Header.BodyLength = 0;
             tt = WhatHappened(RPC2_MakeRPC(cid, Buff1, (SE_Descriptor *)NULL,
                                            &Buff2, (struct timeval *)NULL,
                                            (long)0),
                               "MakeRPC");
-            FT_GetTimeOfDay(&t2, NULL);
+            FT_Interval_End(&elapsed);
             if (tt != RPC2_SUCCESS)
                 continue;
             break;
@@ -505,7 +499,7 @@ int main(int arg, char **argv)
             if (!qflag && fflag)
                 printf(" %ld\n", i);
             ClearStats();
-            FT_GetTimeOfDay(&t1, NULL);
+            FT_Interval_Start(&elapsed);
 #ifdef PROFILE
             ProfilingOn();
 #endif
@@ -521,11 +515,11 @@ int main(int arg, char **argv)
 #ifdef PROFILE
             ProfilingOff();
 #endif
+            FT_Interval_End(&elapsed);
             if (tt != RPC2_SUCCESS) {
                 (void)WhatHappened(tt, "MakeRPC");
                 continue;
             }
-            FT_GetTimeOfDay(&t2, NULL);
             break;
 
         case LENGTHTEST:
@@ -540,25 +534,25 @@ int main(int arg, char **argv)
             Buff1->Header.BodyLength = sizeof(long) + tt;
             memcpy(Buff1->Body + sizeof(long), LongText, tt);
             ClearStats();
-            FT_GetTimeOfDay(&t1, NULL);
+            FT_Interval_Start(&elapsed);
             tt = WhatHappened(RPC2_MakeRPC(cid, Buff1, (SE_Descriptor *)NULL,
                                            &Buff2, (struct timeval *)NULL,
                                            (long)0),
                               "MakeRPC");
-            FT_GetTimeOfDay(&t2, NULL);
+            FT_Interval_End(&elapsed);
             if (tt != RPC2_SUCCESS)
                 continue;
             break;
 
         case DELACKTEST:
             ClearStats();
-            FT_GetTimeOfDay(&t1, NULL);
+            FT_Interval_Start(&elapsed);
             Buff1->Header.BodyLength = 0;
             tt = WhatHappened(RPC2_MakeRPC(cid, Buff1, (SE_Descriptor *)NULL,
                                            &Buff2, (struct timeval *)NULL,
                                            (long)0),
                               "MakeRPC");
-            FT_GetTimeOfDay(&t2, NULL);
+            FT_Interval_End(&elapsed);
             if (tt != RPC2_SUCCESS)
                 continue;
             break;
@@ -587,9 +581,7 @@ int main(int arg, char **argv)
             assert(RPC2_FreeBuffer(&Buff2) == RPC2_SUCCESS);
         }
 
-        rpctime = ((t2.tv_sec - t1.tv_sec) * 1000) +
-                  ((t2.tv_usec - t1.tv_usec) / 1000);
-
+        rpctime = (elapsed.tv_sec * 1000) + (elapsed.tv_usec / 1000);
         printf("RPC2_MakeRPC(): %ld milliseconds elapsed time\n", rpctime);
     }
 Finish:
