@@ -25,6 +25,7 @@ Coda are listed in the file CREDITS.
  * cookie from client to server, and wait for the daemon's terminal status. That
  * cookie travels in the request via ftp_proto.c. */
 
+#include <lwp/timedelta.h>
 #include <rpc2/rpc2.h>
 #include <rpc2/sftp.h> /* shared vfile piggyback primitives */
 #include <rpc2/tcpftp.h>
@@ -293,10 +294,11 @@ int tcpftp_register_local(struct TcpFtpState *st, const struct sockaddr *peer,
     int fd, byfd, invm, ok;
     uint64_t reglen;
 
-    st->VmFd    = -1;
-    byfd        = (d->Tag == FILEBYFD);
-    invm        = (d->Tag == FILEINVM);
-    *out_cookie = 0;
+    st->VmFd      = -1;
+    st->Measuring = 0;
+    byfd          = (d->Tag == FILEBYFD);
+    invm          = (d->Tag == FILEINVM);
+    *out_cookie   = 0;
     TLOG(
         "tcpftp_register_local tag=%d role=%s in_cookie=0x%llx seek=%lld "
         "quota=%ld\n",
@@ -386,9 +388,12 @@ int tcpftp_register_local(struct TcpFtpState *st, const struct sockaddr *peer,
      * passes the client's cookie back through in_cookie); zero means generate
      * a fresh one (the client). Seed it so in_cookie is honoured. */
     *out_cookie = in_cookie;
+    FT_Interval_Start(&st->StartTime);
+    st->Measuring = 1;
     ok = (codatunnel_file_register(peer, plen, fd, (uint64_t)d->SeekOffset,
                                    reglen, role, out_cookie) == 0);
     if (!ok) {
+        st->Measuring = 0;
         TLOG(
             "tcpftp_register_local: codatunnel_file_register failed "
             "reglen=%llu seek=%llu in_cookie=0x%llx\n",
@@ -445,16 +450,77 @@ static long tcpftp_invm_readback(struct SFTP_Descriptor *d, int fd)
     return 0;
 }
 
+/* Turn a completed daemon transfer into a bandwidth observation. The elapsed
+ * time is measured here, from registration to the daemon's terminal status,
+ * so both the client and the server end of a connection feed their own view
+ * of the link into RPC2's host estimate. Only successful transfers are used;
+ * a timeout says more about a dead channel than about its capacity. */
+static void tcpftp_update_bw(struct TcpFtpState *st, RPC2_Handle ConnHandle,
+                             int role, uint64_t nbytes, int status)
+{
+    struct CEntry *ce;
+    struct HEntry *host;
+    RPC2_NetLogEntry entry;
+    uint64_t inbytes = 0, outbytes = 0;
+    int64_t elapsed_us;
+
+    if (!st->Measuring)
+        return;
+
+    elapsed_us    = FT_Interval_End(&st->StartTime);
+    st->Measuring = 0;
+
+    if (status != 0 || nbytes == 0 || elapsed_us <= 0)
+        return;
+
+    ce   = rpc2_GetConn(ConnHandle);
+    host = ce ? ce->HostInfo : NULL;
+    if (!host)
+        return;
+
+    /* The direction that carried the file is the one with a bandwidth
+     * signal. The other direction only saw protocol overhead. */
+    if (role == TCPFTP_ROLE_SOURCE)
+        outbytes = nbytes;
+    else
+        inbytes = nbytes;
+
+    RPC2_UpdateBW(host, (uint64_t)elapsed_us, inbytes, outbytes);
+
+    /* Mirror sftp_UpdateBW's SE measurement log so the transfer shows up in
+     * RPC2_GetNetInfo as a bulk bandwidth observation. The log fields are
+     * 32-bit, so a larger transfer is recorded at the representable maximum. */
+    if (elapsed_us < 1000)
+        elapsed_us = 1000;
+    entry.Tag                 = RPC2_MEASURED_NLE;
+    entry.Value.Measured.Conn = ConnHandle;
+    entry.Value.Measured.Bytes =
+        (nbytes > 0xffffffffULL) ? 0xffffffffU : (RPC2_Unsigned)nbytes;
+    entry.Value.Measured.ElapsedTime = (elapsed_us / 1000 > 0xffffffffLL) ?
+                                           0xffffffffU :
+                                           (RPC2_Unsigned)(elapsed_us / 1000);
+    (void)rpc2_AppendHostLog(host, &entry, SE_MEASUREMENT);
+
+    TLOG("TCPFTP bandwidth cookie=%lu role=%s bytes=%lu elapsed=%ldus\n",
+         (unsigned long)st->Cookie,
+         role == TCPFTP_ROLE_SOURCE ? "source" : "sink", (unsigned long)nbytes,
+         (long)elapsed_us);
+}
+
 /* Wait for the daemon's terminal status, then, for an in-VM sink, drain the
  * spool back into the local buffer. A failed transfer drops the spool without
  * publishing partial bytes. Returns the terminal status (0 == ok). */
 long tcpftp_finalize(struct TcpFtpState *st, struct SFTP_Descriptor *d,
-                     uint64_t cookie, int nowait)
+                     uint64_t cookie, int nowait, RPC2_Handle ConnHandle,
+                     int role)
 {
     uint64_t nbytes = 0;
     int status =
         codatunnel_file_wait(cookie, 0, nowait, &nbytes); /* wait + release */
     d->BytesTransferred = (long)nbytes;
+    /* Stop the clock before any in-VM spool readback: that is local disk
+     * work, not network transfer time. */
+    tcpftp_update_bw(st, ConnHandle, role, nbytes, status);
 
     if (st->VmFd >= 0) {
         int fd   = st->VmFd;
@@ -684,6 +750,9 @@ static long TCPFTP_MakeRPC2(RPC2_Handle ConnHandle, SE_Descriptor *SDesc,
 {
     struct TCPFTP_Entry *se;
     struct SFTP_Descriptor *d = &SDesc->Value.TcpFTPD;
+    int role                  = (d->TransmissionDirection == CLIENTTOSERVER) ?
+                                    TCPFTP_ROLE_SOURCE :
+                                    TCPFTP_ROLE_SINK;
     long status;
 
     se = tcpftp_get(ConnHandle);
@@ -741,7 +810,8 @@ static long TCPFTP_MakeRPC2(RPC2_Handle ConnHandle, SE_Descriptor *SDesc,
         return RPC2_SUCCESS;
     }
 
-    status            = tcpftp_finalize(&se->TcpFtp, d, se->TcpFtp.Cookie, 1);
+    status =
+        tcpftp_finalize(&se->TcpFtp, d, se->TcpFtp.Cookie, 1, ConnHandle, role);
     se->TcpFtp.Cookie = 0;
     tcpftp_vfclose(se); /* the daemon did the I/O; drop our best-effort fd */
     SDesc->LocalStatus = (status == 0) ? SE_SUCCESS : SE_FAILURE;
@@ -916,7 +986,7 @@ static long TCPFTP_CheckSE(RPC2_Handle ConnHandle, SE_Descriptor *SDesc,
     codatunnel_file_progress(cookie, SDesc->XferCB, SDesc->userp,
                              (uint64_t)d->SeekOffset);
 
-    status              = tcpftp_finalize(&se->TcpFtp, d, cookie, 0);
+    status = tcpftp_finalize(&se->TcpFtp, d, cookie, 0, ConnHandle, role);
     se->TcpFtp.Cookie   = 0;
     SDesc->LocalStatus  = (status == 0) ? SE_SUCCESS : SE_FAILURE;
     SDesc->RemoteStatus = SE_SUCCESS;

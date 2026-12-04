@@ -1,9 +1,9 @@
 /* BLURB lgpl
 
 			Coda File System
-			    Release 7
+			    Release 8
 
-	    Copyright (c) 1987-2019 Carnegie Mellon University
+	    Copyright (c) 1987-2026 Carnegie Mellon University
 		    Additional copyrights listed below
 
 This  code  is  distributed "AS IS" without warranty of any kind under
@@ -333,24 +333,29 @@ static void getestimates(struct HEntry *host, uint32_t outb, uint32_t inb,
     *rtt_out = (1000000 * outb) / avgBW;
 }
 
-static void update_bw(uint32_t *BWlo, uint32_t *BWhi, uint32_t rtt,
-                      uint32_t bytes)
+static void update_bw(uint32_t *BWlo, uint32_t *BWhi, uint64_t rtt,
+                      uint64_t bytes)
 {
-    uint32_t current, estimated;
+    uint64_t current, estimated;
+
+    if (!bytes)
+        return;
 
     /* eBR = ( eU * 1000 ) / Bytes ; */
-    current = (rtt * 125 / bytes) << 3;
+    current = ((rtt * 125) / bytes) << 3;
 
     if (!*BWlo)
         *BWlo = 1;
-    estimated = 1000000000 / *BWlo;
+    estimated = 1000000000ULL / *BWlo;
     if (current >= estimated)
         estimated += (current - estimated) >> RPC2_BW_SHIFT;
     else
         estimated -= (estimated - current) >> RPC2_BW_SHIFT;
     if (!estimated)
         estimated = 1;
-    *BWlo = 1000000000 / estimated;
+    *BWlo = (uint32_t)(1000000000ULL / estimated);
+    if (!*BWlo)
+        *BWlo = 1;
 
     while (bytes > 4096) {
         bytes >>= 1;
@@ -358,7 +363,9 @@ static void update_bw(uint32_t *BWlo, uint32_t *BWhi, uint32_t rtt,
     }
     if (!rtt)
         rtt = 1;
-    current = 1000000 * bytes / rtt;
+    current = (1000000ULL * bytes) / rtt;
+    if (current > 0xffffffffULL)
+        current = 0xffffffffULL;
     if (current >= *BWhi)
         *BWhi += (current - *BWhi) >> RPC2_BW_SHIFT;
     else
@@ -429,6 +436,24 @@ void RPC2_UpdateEstimates(struct HEntry *host, RPC2_Unsigned elapsed_us,
         host->RTTvar -= rttvar - adjustment;
 
     LUA_rtt_update(host, elapsed_us, OutBytes, InBytes);
+}
+
+/* Update the bandwidth estimates from a completed bulk transfer.  The small
+ * RPC2 roundtrips that normally drive the estimator mostly measure latency;
+ * a transfer that pushed real data through one direction is a much stronger
+ * bandwidth signal.  Attribute the whole interval to the direction(s) that
+ * carried bytes, and leave RTT alone: a file transfer duration says nothing
+ * about the network roundtrip time. */
+void RPC2_UpdateBW(struct HEntry *host, uint64_t elapsed_us, uint64_t InBytes,
+                   uint64_t OutBytes)
+{
+    if (!host || !elapsed_us)
+        return;
+
+    if (InBytes)
+        update_bw(&host->BWlo_in, &host->BWhi_in, elapsed_us, InBytes);
+    if (OutBytes)
+        update_bw(&host->BWlo_out, &host->BWhi_out, elapsed_us, OutBytes);
 }
 
 static uint32_t rpc2_GetRTO(struct HEntry *he, uint32_t outb, uint32_t inb)

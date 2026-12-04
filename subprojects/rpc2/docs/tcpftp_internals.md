@@ -312,13 +312,40 @@ cannot do the TCP write while it is inside that wait.
   The walk is idempotent, and `ct_rec_free_now` is a no-op while a pump still
   holds a `refs` reference to the record.
 
+## Bandwidth estimation
+
+RPC2's normal estimator derives bandwidth from the roundtrip time of the RPCs
+that carry it. Those messages are tiny, so they mostly measure latency and
+give a weak bandwidth signal. Classic SFTP helped by updating the estimate
+from each acknowledged window; TCPFTP moved the bytes out of the SFTP loop, so
+the completed daemon transfer is now the observation.
+
+`tcpftp_register_local` records a start timestamp (`FT_Interval_Start`), and
+`tcpftp_finalize` stops it as soon as the daemon's terminal `CT_FILEDONE`
+arrives — before any in-VM spool readback, which is local disk work. On a
+successful transfer with a nonzero byte count, `tcpftp_finalize` calls
+`RPC2_UpdateBW` with the elapsed time and the transferred bytes. Since both
+the client and the server call `tcpftp_finalize`, each end feeds its own view
+of the link into its host estimate. The bytes are attributed to the direction
+that actually carried the file (`BWlo_out`/`BWhi_out` for a source,
+`BWlo_in`/`BWhi_in` for a sink); the opposite direction only saw protocol
+overhead and is left alone. Unlike `RPC2_UpdateEstimates`, this path does not
+touch the RTT estimate: a file transfer duration says nothing about the
+network roundtrip time.
+
+The observation is also appended to the host's `SE_MEASUREMENT` log, so it
+shows up through `RPC2_GetNetInfo` like the old `sftp_UpdateBW` entries.
+Piggybacked files never involve the daemon and therefore do not produce this
+measurement; the existing RPC roundtrip already carries their bytes.
+
 ## Side effect wiring
 
 The production path is the SFTP side effect with the offload turned on;
 `tcpftp.h` also defines a standalone `TCPFTP` SE (`TCPFTP_Activate`) and the
 shared file-registration helpers. Both share the same per-connection state,
-`struct TcpFtpState { uint64_t Cookie; int VmFd; int GotBlock; }`, embedded in
-the standalone entry and in the SFTP `SFTP_Entry`.
+`struct TcpFtpState` (cookie, got-block, and the in-VM sink spool fd, plus the
+timestamp of an in-flight transfer), embedded in the standalone entry and in
+the SFTP `SFTP_Entry`.
 
 On the SFTP path (`sftp1.c`), once a connection is `TcpFtp`:
 

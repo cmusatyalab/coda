@@ -517,8 +517,13 @@ long SFTP_MakeRPC2(IN RPC2_Handle ConnHandle, INOUT SE_Descriptor *SDesc,
          * or the FILEDONE has not landed yet). We cannot wait longer: blocking
          * here would deadlock the very thread that demuxes the pending
          * FILEDONE. */
+        int role =
+            (SDesc->Value.SmartFTPD.TransmissionDirection == CLIENTTOSERVER) ?
+                TCPFTP_ROLE_SOURCE :
+                TCPFTP_ROLE_SINK;
         long status = tcpftp_finalize(&se->TcpFtpState, &SDesc->Value.SmartFTPD,
-                                      se->TcpFtpState.Cookie, 1); /* nowait */
+                                      se->TcpFtpState.Cookie, 1, ConnHandle,
+                                      role); /* nowait */
         se->TcpFtpState.Cookie = 0;
         SDesc->LocalStatus     = (status == 0) ? SE_SUCCESS : SE_FAILURE;
         SDesc->RemoteStatus    = SE_SUCCESS;
@@ -721,7 +726,8 @@ long SFTP_CheckSE(RPC2_Handle ConnHandle, SE_Descriptor *SDesc, long Flags)
          * MakeRPC1. No-op when the app left XferCB NULL. */
         codatunnel_file_progress(cookie, SDesc->XferCB, SDesc->userp,
                                  (uint64_t)d->SeekOffset);
-        status = tcpftp_finalize(&se->TcpFtpState, d, cookie, 0);
+        status =
+            tcpftp_finalize(&se->TcpFtpState, d, cookie, 0, ConnHandle, role);
         se->TcpFtpState.Cookie = 0;
         SDesc->LocalStatus     = (status == 0) ? SE_SUCCESS : SE_FAILURE;
         SDesc->RemoteStatus    = SE_SUCCESS;

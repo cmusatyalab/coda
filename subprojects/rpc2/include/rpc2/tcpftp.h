@@ -31,6 +31,7 @@ Coda are listed in the file CREDITS.
 #include <stddef.h>
 #include <stdint.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -45,6 +46,8 @@ struct TcpFtpState {
     uint64_t Cookie; /* correlation cookie; 0 == none */
     int VmFd; /* in-VM sink spool fd; -1 == none */
     int GotBlock; /* server: cookie parsed from the request */
+    int Measuring; /* StartTime holds a transfer start timestamp */
+    struct timeval StartTime; /* FT_Interval_Start at registration */
 };
 
 #define TCPFTP_ROLE_SOURCE 0 /* mirror CT_SOURCE / CT_SINK (codatunnel/ctp.h) */
@@ -77,9 +80,13 @@ int tcpftp_register_local(struct TcpFtpState *st, const struct sockaddr *peer,
 /* Wait for the daemon's terminal status; for an in-VM sink, drain the spool
  * back into d's buffer. Returns the terminal status (0 == ok). When nowait
  * is set the wait is non-blocking: a still-pending cookie yields -1
- * (not-done) instead of blocking the io thread. */
+ * (not-done) instead of blocking the io thread. A successful transfer also
+ * feeds its byte count and elapsed time into the RPC2 bandwidth estimate for
+ * ConnHandle, in the direction selected by role (TCPFTP_ROLE_SOURCE sends,
+ * TCPFTP_ROLE_SINK receives). */
 long tcpftp_finalize(struct TcpFtpState *st, struct SFTP_Descriptor *d,
-                     uint64_t cookie, int nowait);
+                     uint64_t cookie, int nowait, RPC2_Handle ConnHandle,
+                     int role);
 
 /* Byte size of the packed param block: a fixed 8 bytes (the correlation
  * cookie) for every supported form. */

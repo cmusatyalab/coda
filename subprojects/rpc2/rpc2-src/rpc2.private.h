@@ -48,6 +48,7 @@ Pittsburgh, PA.
 #include <netinet/in.h>
 #include <signal.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <string.h>
 
 #include <lwp/lwp.h>
@@ -540,6 +541,8 @@ void rpc2_ClearHostLog(struct HEntry *whichHost, NetLogEntryType type);
 
 void RPC2_UpdateEstimates(struct HEntry *whichHost, RPC2_Unsigned ElapsedTime,
                           RPC2_Unsigned InBytes, RPC2_Unsigned OutBytes);
+void RPC2_UpdateBW(struct HEntry *whichHost, uint64_t ElapsedTime,
+                   uint64_t InBytes, uint64_t OutBytes);
 int rpc2_RetryInterval(struct CEntry *ce, int retry, struct timeval *tv,
                        RPC2_Unsigned OutBytes, RPC2_Unsigned InBytes, int sftp);
 
