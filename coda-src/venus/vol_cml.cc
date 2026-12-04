@@ -36,7 +36,6 @@ extern "C" {
 #include <sys/types.h>
 #include <stdarg.h>
 #include <struct.h>
-#include <time.h>
 
 #include <unistd.h>
 #include <stdlib.h>
@@ -44,6 +43,7 @@ extern "C" {
 #include <netinet/in.h>
 
 #include <lwp/lock.h>
+#include <lwp/timedelta.h>
 #include <rpc2/rpc2.h>
 #include <rpc2/se.h>
 #include <rpc2/multi.h>
@@ -3039,16 +3039,17 @@ int cmlent::WriteReintegrationHandle(unsigned long *reint_time)
                    f->GetComp(), NBLOCKS(length), u.u_store.Offset,
                    u.u_store.Length);
 
+        struct timeval rpc_start;
+        FT_Interval_Start(&rpc_start);
+
         /* Make the RPC call. */
-        struct timespec fragment_start, fragment_end;
-        clock_gettime(CLOCK_MONOTONIC, &fragment_start);
         UNI_START_MESSAGE(ViceSendReintFragment_OP);
         code = (int)ViceSendReintFragment(c->connid, vol->vid,
                                           &u.u_store.RHandle, length, &sed);
         UNI_END_MESSAGE(ViceSendReintFragment_OP);
         MarinerLog("store::sendreintfragment done\n");
 
-        clock_gettime(CLOCK_MONOTONIC, &fragment_end);
+        unsigned long spent_ms = FT_Interval_End(&rpc_start) / 1000;
 
         /*
          * Deduct the time this fragment actually took rather than the time
@@ -3057,9 +3058,6 @@ int cmlent::WriteReintegrationHandle(unsigned long *reint_time)
          * small RPC2 packets. Using this bandwidth estimate results in the
          * reintegration attempt ending after sending a single small fragment.
          */
-        unsigned long spent_ms =
-            (fragment_end.tv_sec - fragment_start.tv_sec) * 1000 +
-            (fragment_end.tv_nsec - fragment_start.tv_nsec) / 1000000;
         if (spent_ms >= *reint_time)
             *reint_time = 0;
         else

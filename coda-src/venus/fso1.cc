@@ -45,6 +45,7 @@ extern "C" {
 #include <sys/param.h>
 #include <unistd.h>
 #include <stdlib.h>
+#include <lwp/timedelta.h>
 #include <rpc2/rpc2.h>
 
 #include <math.h>
@@ -1778,7 +1779,6 @@ void fsobj::DetachHdbBindings()
 void fsobj::DetachHdbBinding(binding *b, int DemoteNameCtxt)
 {
     struct timeval StartTV;
-    struct timeval EndTV;
     float elapsed;
 
     /* Sanity checks. */
@@ -1814,7 +1814,7 @@ void fsobj::DetachHdbBinding(binding *b, int DemoteNameCtxt)
     if (nc->priority == HoardPri) {
         int new_HoardPri    = 0;
         uid_t new_HoardVuid = HOARD_UID;
-        gettimeofday(&StartTV, 0);
+        FT_Interval_Start(&StartTV);
         LOG(10, ("Detach: hdb_binding list contains %d namectxts\n",
                  hdb_bindings->count()));
         dlist_iterator next(*hdb_bindings);
@@ -1827,8 +1827,7 @@ void fsobj::DetachHdbBinding(binding *b, int DemoteNameCtxt)
                 new_HoardVuid = nc->uid;
             }
         }
-        gettimeofday(&EndTV, 0);
-        elapsed = SubTimes(&EndTV, &StartTV);
+        elapsed = FT_Interval_End(&StartTV);
         LOG(10,
             ("fsobj::DetachHdbBinding: recompute, elapsed= %3.1f\n", elapsed));
 

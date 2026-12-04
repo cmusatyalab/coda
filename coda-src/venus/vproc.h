@@ -3,7 +3,7 @@
                            Coda File System
                               Release 8
 
-          Copyright (c) 1987-2025 Carnegie Mellon University
+          Copyright (c) 1987-2026 Carnegie Mellon University
                   Additional copyrights listed below
 
 This  code  is  distributed "AS IS" without warranty of any kind under
@@ -126,8 +126,8 @@ struct uarea {
     int u_volmode; /*  "	" */
     int u_vfsop; /* vfs operation in progress */
 #ifdef TIMING
-    struct timeval u_tv1; /* for recording elapsed time */
-    struct timeval u_tv2; /*  "	" */
+    struct timeval u_start; /* for recording elapsed time */
+    int64_t u_elapsed; /*  "	" */
 #endif /* TIMING */
     char *u_resblk; /* block to wait on for resolves */
     int u_rescnt; /* safeguard against infinite retry loops */

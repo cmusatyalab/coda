@@ -3,7 +3,7 @@
                            Coda File System
                               Release 8
 
-          Copyright (c) 1987-2025 Carnegie Mellon University
+          Copyright (c) 1987-2026 Carnegie Mellon University
                   Additional copyrights listed below
 
 This  code  is  distributed "AS IS" without warranty of any kind under
@@ -589,10 +589,9 @@ void vproc::do_ioctl(VenusFid *fid, unsigned char nr, struct ViceIoctl *data)
 
                     FSDB->Put(&fakedir);
                 }
-
 #ifdef TIMING
-                gettimeofday(&u.u_tv1, 0);
-                u.u_tv2.tv_sec = 0;
+                FT_Interval_Start(&u.u_start);
+                u.u_elapsed = 0;
 #endif
                 /* whether we need this depends on the granularity of repair calls */
                 volent *v = 0;
@@ -635,9 +634,8 @@ void vproc::do_ioctl(VenusFid *fid, unsigned char nr, struct ViceIoctl *data)
                 if (entered)
                     v->Exit(volmode, u.u_uid);
 #ifdef TIMING
-                gettimeofday(&u.u_tv2, 0);
+                u.u_elapsed = FT_Interval_End(&u.u_start);
 #endif
-
                 VDB->Put(&v);
                 break;
             }
@@ -726,8 +724,8 @@ void vproc::do_ioctl(VenusFid *fid, unsigned char nr, struct ViceIoctl *data)
 
     {
 #ifdef TIMING
-        gettimeofday(&u.u_tv1, 0);
-        u.u_tv2.tv_sec = 0;
+        FT_Interval_Start(&u.u_start);
+        u.u_elapsed = 0;
 #endif
         volent *v = 0;
         if ((u.u_error = VDB->Get(&v, MakeVolid(fid))))
@@ -1393,7 +1391,7 @@ void vproc::do_ioctl(VenusFid *fid, unsigned char nr, struct ViceIoctl *data)
         if (entered)
             v->Exit(volmode, u.u_uid);
 #ifdef TIMING
-        gettimeofday(&u.u_tv2, 0);
+        u.u_elapsed = FT_Interval_End(&u.u_start);
 #endif
         VDB->Put(&v);
         if (u.u_error == ERETRY)

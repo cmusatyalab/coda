@@ -3,7 +3,7 @@
                            Coda File System
                               Release 8
 
-          Copyright (c) 1987-2021 Carnegie Mellon University
+          Copyright (c) 1987-2026 Carnegie Mellon University
                   Additional copyrights listed below
 
 This  code  is  distributed "AS IS" without warranty of any kind under
@@ -37,6 +37,7 @@ extern "C" {
 #include <errno.h>
 
 #include <lwp/lock.h>
+#include <lwp/timedelta.h>
 #include <rpc2/rpc2.h>
 #include <util.h>
 #ifdef __cplusplus
@@ -218,20 +219,14 @@ enum LockLevel
 
 /*  *****  Timing macros.  *****  */
 #ifdef TIMING
-#define SubTimes(end, start)                        \
-    ((((end)->tv_sec - (start)->tv_sec) * 1000.0) + \
-     (((end)->tv_usec - (start)->tv_usec) / 1000.0))
+#define START_TIMING()     \
+    struct timeval Timing; \
+    FT_Interval_Start(&Timing);
 
-#define START_TIMING()             \
-    struct timeval StartTV, EndTV; \
-    gettimeofday(&StartTV, 0);
-
-#define END_TIMING()         \
-    gettimeofday(&EndTV, 0); \
-    float elapsed;           \
-    elapsed = SubTimes(&EndTV, &StartTV);
+#define END_TIMING() \
+    float elapsed;   \
+    elapsed = FT_Interval_End(&Timing) / 1000.0;
 #else
-#define SubTimes(end, start) (0.0)
 #define START_TIMING()
 #define END_TIMING() float elapsed = 0.0;
 #endif /* !TIMING */

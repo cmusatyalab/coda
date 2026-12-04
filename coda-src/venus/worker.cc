@@ -1114,7 +1114,7 @@ void worker::Resign(msgent *msg, int size)
 
 #ifdef TIMING
         float elapsed;
-        elapsed = SubTimes(&(u.u_tv2), &(u.u_tv1));
+        elapsed = u.u_elapsed / 1000.0;
         LOG(1, ("[Return Done] %s : returns %s, elapsed = %3.1f\n", opstr,
                 retstr, elapsed));
 #else /* !TIMING */
@@ -1150,9 +1150,8 @@ void worker::Return(msgent *msg, size_t size)
     const char *retstr     = VenusRetStr(outp->oh.result);
 
 #ifdef TIMING
-    float elapsed;
-    if (u.u_tv2.tv_sec != 0) {
-        elapsed = SubTimes(&(u.u_tv2), &(u.u_tv1));
+    if (u.u_elapsed != 0) {
+        float elapsed = u.u_elapsed / 1000.0;
         LOG(1, ("%s : returns %s, elapsed = %3.1f msec\n", opstr, retstr,
                 elapsed));
     } else {

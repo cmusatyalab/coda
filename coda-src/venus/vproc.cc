@@ -1,9 +1,9 @@
 /* BLURB gpl
 
                            Coda File System
-                              Release 7
+                              Release 8
 
-          Copyright (c) 1987-2019 Carnegie Mellon University
+          Copyright (c) 1987-2026 Carnegie Mellon University
                   Additional copyrights listed below
 
 This  code  is  distributed "AS IS" without warranty of any kind under
@@ -648,8 +648,8 @@ void vproc::Begin_VFS(Volid *volid, int vfsop, int volmode)
     }
 
 #ifdef TIMING
-    gettimeofday(&u.u_tv1, 0);
-    u.u_tv2.tv_sec = 0;
+    FT_Interval_Start(&u.u_start);
+    u.u_elapsed = 0;
 #endif
 
     /* Kick out non-ASR processes if an ASR is running */
@@ -792,13 +792,13 @@ void vproc::End_VFS(int *retryp)
 
 Exit:
 #ifdef TIMING
-    gettimeofday(&u.u_tv2, 0);
+    u.u_elapsed = FT_Interval_End(&u.u_start);
 #endif
 
     /* Update VFS statistics. */
     if (u.u_vfsop >= 0 && u.u_vfsop < NVFSOPS) {
-        VFSStat *t    = &VFSStats.VFSOps[u.u_vfsop];
-        float elapsed = 0.0;
+        VFSStat *t     = &VFSStats.VFSOps[u.u_vfsop];
+        double elapsed = 0.0;
 
         if (u.u_error == 0) {
             if (retryp && *retryp != 0)
@@ -806,9 +806,9 @@ Exit:
             else {
                 t->success++;
 #ifdef TIMING
-                elapsed = SubTimes(&(u.u_tv2), &(u.u_tv1));
-                t->time += (double)elapsed;
-                t->time2 += (double)(elapsed * elapsed);
+                elapsed = u.u_elapsed / 1000.0;
+                t->time += elapsed;
+                t->time2 += elapsed * elapsed;
 #endif
             }
         } else if (u.u_error == ETIMEDOUT)
