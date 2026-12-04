@@ -343,7 +343,17 @@ int ClientModifyLog::GetReintegrateable(int tid, unsigned long *reint_time,
 	 * Here the tid is transient.
 	 */
         m->tid = tid;
-        *reint_time -= this_time;
+
+        /*
+   * Deduct from the reintegration time, while being careful about integer
+   * underflow. An underflow can happen since we let the first record through
+   * even when it exceeds the remaining time, or we are performing synchronous
+   * reintegration.
+   */
+        if (this_time >= *reint_time)
+            *reint_time = 0;
+        else
+            *reint_time -= this_time;
 
         /*
 	 * By sending records in blocks of 100 CMLentries, we avoid
