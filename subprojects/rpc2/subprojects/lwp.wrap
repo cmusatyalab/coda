@@ -1,9 +1,9 @@
 [wrap-file]
-directory = lwp-2.21
+directory = lwp-2.22
 
-source_url = http://coda.cs.cmu.edu/coda/source/lwp-2.21.tar.xz
-source_filename = lwp-2.21.tar.xz
-source_hash = 899d23e921876b361e67d34956aa22f4ca015c064e326f092343de7663759eed
+source_url = http://coda.cs.cmu.edu/coda/source/lwp-2.22.tar.xz
+source_filename = lwp-2.22.tar.xz
+source_hash = 723613ecec2735c25569b9dc88b84751fdc165e40f2dec38a4dccd93b2eaa4f9
 
 [provide]
 dependency_names = lwp
