@@ -129,7 +129,11 @@ void reintvol::Reintegrate()
 	 */
         code = PartialReintegrate(thisTid, &reint_time);
 
-        if (code == 0 && IsSync())
+        /*
+   * A store was fully sent and committed. Keep going while there is
+   * reintegration time left.
+   */
+        if (code == 0 && (IsSync() || reint_time > 0))
             continue;
 
         /* PartialReintegrate returns ENOENT when there was no CML entry
