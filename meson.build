@@ -166,6 +166,10 @@ foreach f : check_functions
     endif
 endforeach
 
+if compiler.has_function('_Unwind_Backtrace', prefix: '#include <unwind.h>')
+    conf.set('HAVE_UNWIND_BACKTRACE', 1)
+endif
+
 have_fts = compiler.has_function('fts_open', prefix: '#include <fts.h>')
 
 # ...rwcdb checks...
