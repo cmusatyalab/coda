@@ -505,6 +505,7 @@ long SFTP_MakeRPC2(IN RPC2_Handle ConnHandle, INOUT SE_Descriptor *SDesc,
                 close(se->TcpFtpState.VmFd);
                 se->TcpFtpState.VmFd = -1;
             }
+            sftp_vfclose(se);
             se->SDesc = NULL;
             return (RPC2_SUCCESS);
         }
@@ -527,7 +528,8 @@ long SFTP_MakeRPC2(IN RPC2_Handle ConnHandle, INOUT SE_Descriptor *SDesc,
         se->TcpFtpState.Cookie = 0;
         SDesc->LocalStatus     = (status == 0) ? SE_SUCCESS : SE_FAILURE;
         SDesc->RemoteStatus    = SE_SUCCESS;
-        se->SDesc              = NULL;
+        sftp_vfclose(se);
+        se->SDesc = NULL;
         return (RPC2_SUCCESS);
     }
 
